@@ -20,8 +20,10 @@ for m in "${MODES[@]}"; do [[ $m == t2v || $m == i2v || $m == i2v-custom ]] || {
 if [[ " ${MODES[*]} " == *" i2v-custom "* ]]; then
   [[ -f ${I2V_IMAGE:-} && -f ${I2V_PROMPT:-} ]] || { echo "i2v-custom needs I2V_IMAGE and I2V_PROMPT files" >&2; exit 2; }
 fi
-for tool in "$VASTAI" jq rsync ssh; do command -v "$tool" >/dev/null || { echo "Missing: $tool" >&2; exit 1; }; done
+for tool in "$VASTAI" jq rsync ssh python3; do command -v "$tool" >/dev/null || { echo "Missing: $tool" >&2; exit 1; }; done
 [[ -f $SSH_KEY && -f $SSH_KEY.pub ]] || { echo "Missing SSH key: $SSH_KEY(.pub)" >&2; exit 1; }
+# h3.py run needs official/ on the instance; complete it here, before anything is rented.
+python3 "$TASK_DIR/h3.py" official || { echo "Could not prepare official/. No GPU was rented." >&2; exit 1; }
 
 OUT="$TASK_DIR/runs/vast-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$OUT"

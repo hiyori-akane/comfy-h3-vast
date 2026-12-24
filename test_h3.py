@@ -1,6 +1,7 @@
 """CPU-only contract checks. Does not install ComfyUI or load any model."""
 import argparse
 import contextlib
+import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
@@ -77,6 +78,46 @@ class Workflows(unittest.TestCase):
         info = {"UNETLoader": {"input": {"required": {"unet_name": [["installed"], {}]}}}}
         with self.assertRaises(ValueError):
             h3.validate_nodes(graph, info)
+
+
+class OfficialFiles(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name)
+        image = f"https://raw.githubusercontent.com/{h3.TEMPLATES}/abc/input/sample.png"
+        self.data = {"https://example.invalid/t2v": b"t2v", "https://example.invalid/i2v": b"i2v", image: b"png"}
+        digest = {url: hashlib.sha256(raw).hexdigest() for url, raw in self.data.items()}
+        h3.write_json(self.base / "sources.lock.json", {
+            "template_commit": "abc",
+            "templates": {m: {"url": f"https://example.invalid/{m}", "sha256": digest[f"https://example.invalid/{m}"]}
+                          for m in ("t2v", "i2v")},
+            "sample_image": {"name": "sample.png", "sha256": digest[image]}})
+        self.lock = (self.base / "sources.lock.json").read_bytes()
+
+    def official(self, fetch):
+        with patch.object(h3, "BASE", self.base), patch.object(h3, "fetch", side_effect=fetch) as mock, \
+                contextlib.redirect_stdout(None):
+            try:
+                h3.official(argparse.Namespace())
+            finally:
+                self.assertEqual((self.base / "sources.lock.json").read_bytes(), self.lock)
+        return mock.call_count
+
+    def test_fetches_missing_and_stale_but_skips_valid(self):
+        self.assertEqual(self.official(self.data.__getitem__), 3)
+        folder = self.base / "official"
+        self.assertEqual({p.name: p.read_bytes() for p in folder.iterdir()},
+                         {"t2v.json": b"t2v", "i2v.json": b"i2v", "sample.png": b"png"})
+        self.assertEqual(self.official(AssertionError("network")), 0)
+        (folder / "i2v.json").write_bytes(b"stale")
+        self.assertEqual(self.official(self.data.__getitem__), 1)
+        self.assertEqual((folder / "i2v.json").read_bytes(), b"i2v")
+
+    def test_hash_mismatch_writes_nothing(self):
+        with self.assertRaises(RuntimeError):
+            self.official(lambda url: b"tampered")
+        self.assertFalse((self.base / "official").exists())
 
 
 class MockComfy(BaseHTTPRequestHandler):

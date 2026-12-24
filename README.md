@@ -6,7 +6,7 @@ Vast.ai で GPU を借り、MiniMax H3 の動画を作って、回収して、�
 - 元の配布: note で配布していたファイル（GitHub に移しました）
 - ライセンス: このリポジトリのスクリプトは MIT License（`LICENSE`）です。MiniMax H3 のモデルは別のライセンスで、このリポジトリには含みません。
 
-> 含めていないもの: `official/`（ComfyUI 公式のワークフロー JSON とサンプル画像）。`h3.py` が、固定したコミットから実行時に取得します（`sources.lock.json`）。
+> 含めていないもの: `official/`（ComfyUI 公式のワークフロー JSON とサンプル画像）。`run.sh` が、GPUを借りる前に、固定したコミットから取得します（`sources.lock.json`）。手動で取得するときは `python3 h3.py official` を実行します。
 
 ---
 
@@ -30,9 +30,9 @@ Macから1コマンドで、Vast.aiのGPUインスタンスを「検索 → 作�
 | `setup.sh` | インスタンス内の環境構築（ComfyUI・PyTorch・依存パッケージ） |
 | `start.sh` | インスタンス内でComfyUIを起動 |
 | `h3.py` | 公式テンプレートのAPI形式への変換、モデル取得、生成の投入・待機・保存 |
-| `official/` | 版を固定した公式ワークフロー（T2V / I2V）とI2V用サンプル画像 |
+| `official/` | 版を固定した公式ワークフロー（T2V / I2V）とI2V用サンプル画像（同梱なし。初回の実行時に取得） |
 | `sources.lock.json` | ComfyUI・テンプレート・モデルの版とSHA-256 |
-| `test_h3.py` | `h3.py` の単体テスト（GPU不要・任意） |
+| `test_h3.py` | `h3.py` の単体テスト（GPU不要・任意。先に `python3 h3.py official` が必要） |
 
 ComfyUIは v0.37.0（コミット `73c9bad`）に固定しています。テンプレートとモデルも、コミットとSHA-256で固定しています。
 
@@ -40,14 +40,17 @@ ComfyUIは v0.37.0（コミット `73c9bad`）に固定しています。テン�
 
 - Vast.aiのアカウント、APIキー、クレジット（最低5ドル）
 - Vast CLI（`vastai`）
-- `jq`、`rsync`、`ssh`
+- `jq`、`rsync`、`ssh`、`python3`
 - 専用のSSH鍵（既定は `~/.ssh/vast_h3`）
 
 ## 準備
 
-zipを展開したフォルダ（`comfy-h3/` の1つ上）で実行します。
+リポジトリを置きたいフォルダ（`comfy-h3-vast/` の1つ上）で実行します。
 
 ```bash
+# このリポジトリ
+git clone https://github.com/hiyori-akane/comfy-h3-vast.git
+
 # Vast CLI（uvを使う場合）
 uv venv && source .venv/bin/activate
 uv pip install vastai
@@ -65,7 +68,7 @@ ssh-keygen -t ed25519 -f ~/.ssh/vast_h3 -C vast-h3
 ## 使い方
 
 ```bash
-cd comfy-h3
+cd comfy-h3-vast
 
 # T2Vを1本（公式サンプルのプロンプト）
 VASTAI=../.venv/bin/vastai bash run.sh t2v
@@ -81,7 +84,7 @@ bash run.sh t2v i2v i2v-custom
 | モード | 内容 |
 |---|---|
 | `t2v` | 公式T2Vワークフロー（864×480・約5秒） |
-| `i2v` | 公式I2Vワークフロー（同梱のサンプル画像を使用） |
+| `i2v` | 公式I2Vワークフロー（公式のサンプル画像を使用） |
 | `i2v-custom` | 自分の画像とプロンプトでI2V（`I2V_IMAGE` と `I2V_PROMPT` が必須） |
 
 1セッションの固定費（起動・セットアップ・約48GBのモデルDL）が費用の大半なので、何本かまとめて実行するほど1本あたりが安くなります。
@@ -176,10 +179,11 @@ $H3_ROOT/venv/bin/python h3.py models --comfy-dir $H3_ROOT/ComfyUI --download   
 bash start.sh                         # ComfyUI起動（このターミナルは専有されます）
 
 # 別のターミナルで
+python3 h3.py official                # 公式ワークフローとサンプル画像の取得
 $H3_ROOT/venv/bin/python h3.py run --mode t2v --run-dir runs/t2v --submit
 ```
 
-`h3.py` のサブコマンドは `python3 h3.py --help` で確認できます。`models` と `run` は、`--download` や `--submit` を付けない限りダウンロードや生成を行わないので、Macでも内容確認に使えます。
+`h3.py` のサブコマンドは `python3 h3.py --help` で確認できます。`models` と `run` は、`--download` や `--submit` を付けない限りダウンロードや生成を行わないので、Macでも内容確認に使えます（`run` は先に `python3 h3.py official` が必要です）。
 
 **手動で作ったインスタンスは自動で破棄されません。** 終わったら必ず `vastai destroy instance <インスタンスID>` を実行してください。
 
@@ -189,4 +193,4 @@ $H3_ROOT/venv/bin/python h3.py run --mode t2v --run-dir runs/t2v --submit
 - [ComfyUI workflow templates](https://github.com/Comfy-Org/workflow_templates)
 - [MiniMax H3（Comfy-Org/MiniMax-H3）](https://huggingface.co/Comfy-Org/MiniMax-H3)、[lightx2v/Minimax-h3-Turbo](https://huggingface.co/lightx2v/Minimax-h3-Turbo)
 
-モデルとテンプレートは実行時にそれぞれの配布元から取得します。このzipには含まれていません。各ライセンスに従ってご利用ください。
+モデルとテンプレートは実行時にそれぞれの配布元から取得します。このリポジトリには含まれていません。各ライセンスに従ってご利用ください。

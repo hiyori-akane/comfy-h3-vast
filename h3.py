@@ -220,6 +220,27 @@ def refresh(args):
     model_plan(lock)
 
 
+def official(args):
+    """Fetch the pinned official files into official/; never touch the lock."""
+    lock = read_json(BASE / "sources.lock.json")
+    files = [(f"{mode}.json", lock["templates"][mode]["url"], lock["templates"][mode]["sha256"])
+             for mode in ("t2v", "i2v")]
+    image = lock["sample_image"]
+    files.append((image["name"], f"https://raw.githubusercontent.com/{TEMPLATES}/{lock['template_commit']}/input/{image['name']}",
+                  image["sha256"]))
+    for name, url, expected in files:
+        target = BASE / "official" / name
+        if target.is_file() and sha(target) == expected:
+            print(f"OK: official/{name}")
+            continue
+        raw = fetch(url)
+        if hashlib.sha256(raw).hexdigest() != expected:
+            raise RuntimeError(f"Official file hash differs from lock: {url}")
+        target.parent.mkdir(exist_ok=True)
+        target.write_bytes(raw)
+        print(f"Fetched: official/{name}")
+
+
 def model_plan(lock):
     for model in lock["models"]:
         print(f"{model['size']/1e9:7.2f} GB  {model['directory']}/{model['name']}")
@@ -431,6 +452,8 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("refresh", help="Fetch latest official templates + metadata, NOT weights")
     p.add_argument("--template-ref"); p.add_argument("--comfy-ref"); p.set_defaults(func=refresh)
+    p = sub.add_parser("official", help="Fetch the pinned official templates + sample image into official/")
+    p.set_defaults(func=official)
     p = sub.add_parser("models", help="Print model sizes; download only with --download")
     p.add_argument("--download", action="store_true")
     p.add_argument("--comfy-dir", default=os.environ.get("COMFY_DIR", "/workspace/h3/ComfyUI"))
