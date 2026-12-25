@@ -2,7 +2,7 @@
 
 Vast.ai で GPU を借り、MiniMax H3 の動画を作って、回収して、インスタンスを破棄するまでを Mac から 1 コマンドで行う一括スクリプトです。
 
-- 対応するZennの記事: 準備中
+- 対応するZennの記事: [MiniMax H3の動画は1本いくら？Vast.aiで「使うたびに作って壊す」運用を実測](https://zenn.dev/hiyori_akane/articles/vastai-minimax-h3-manual-run)
 - 元の配布: note で配布していたファイル（GitHub に移しました）
 - ライセンス: このリポジトリのスクリプトは MIT License（`LICENSE`）です。MiniMax H3 のモデルは別のライセンスで、このリポジトリには含みません。
 
